@@ -2276,7 +2276,7 @@ it('opens Community showcase inside Image and Video generators, syncs composer m
   expect(bfPill).not.toBeNull();
   expect(bfPill!.textContent).toContain('Up to 60% Off');
   expect(bfPill!.href).toContain('od_entry_source=model_hub_bf_pill');
-  expect(bfPill!.href).toContain('od_campaign_id=black_friday_2026');
+  expect(bfPill!.href).toContain('od_campaign_id=year_end_2026');
   // Clicking Remix on a Seedance 2.5 template DOES switch the composer to Seedance 2.5.
   const seedanceRemix = container.querySelector<HTMLButtonElement>('.om-hub-showcase-cta');
   expect(seedanceRemix).not.toBeNull();

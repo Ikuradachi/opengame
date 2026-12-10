@@ -16,8 +16,10 @@ import type { ExploreFilters } from './workspacePageRouting';
  */
 export const BLACK_FRIDAY_CAMPAIGN = 'black_friday_2026';
 /**
- * Campaign id for the Explore Year-End arcade hero: its exposure, clicks and Pricing link (`od_campaign_id`) are counted
- * apart from Black Friday. AMR and the Pricing page only check the id's format, so a new campaign needs no allow-list.
+ * Campaign id of the Year-End window below (`blackFridayActive`): the tracking `campaign_id` of touchpoints 02–12, the
+ * Explore Year-End arcade hero and the other entries gated by that window, and the `od_campaign_id` their Pricing links
+ * carry by default. AMR and the Pricing page only check the id's format, so a new campaign needs no allow-list. Event
+ * fields of entries gated by the Black Friday hero window keep `BLACK_FRIDAY_CAMPAIGN`.
  */
 export const YEAR_END_CAMPAIGN = 'year_end_2026';
 
@@ -262,7 +264,7 @@ export function campaignPricingUrl(
   const isDate = atOrContext instanceof Date;
   const context: CampaignPricingContext | undefined = isDate ? contextOverride : (atOrContext ?? contextOverride);
   const at = isDate ? atOrContext : (context?.at ?? new Date());
-  const campaignId = context?.campaignId ?? BLACK_FRIDAY_CAMPAIGN;
+  const campaignId = context?.campaignId ?? YEAR_END_CAMPAIGN;
   const campaign = context?.campaignId ? true : (campaignOverride ?? context?.campaign ?? blackFridayActive(at.getTime()));
   const active = readActiveTemplateAttribution();
   const gameId = validGameId(context?.gameId) ?? (!context?.templateId ? active?.gameId : undefined);

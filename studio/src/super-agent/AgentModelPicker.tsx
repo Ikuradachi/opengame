@@ -10,8 +10,10 @@ import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import { useAccountSummary } from '../motion/AccountSettings';
 import { campaignPricingUrl, newCampaignEntryId, pricingLinkTargetProps, useBlackFridayActive } from '../motion/campaignAttribution';
+import { useCheckoutReturnRefresh } from '../motion/entitlementAttribution';
 import { routeUpgradeClick } from '../motion/upgradeRouting';
 import { isUltraPlanTier } from '../motion/yearEndFlagships';
+import { YearEndExposure, interactionMethod, reportYearEndClick, reportYearEndView, yearEndExposureKey, yearEndFields } from '../motion/yearEndTracking';
 import { ModelAvatar, ProviderAvatar } from '../motion/settingsPrimitives';
 import type { AgentSelection } from './ConversationStream';
 
@@ -189,6 +191,23 @@ export function AgentModelPicker({
   const { account } = useAccountSummary({ eager: open });
   const isUltra = account?.state === 'signed-in' && !account.billingUnavailable && isUltraPlanTier(account.plan);
   const [campaignEntryId, setCampaignEntryId] = useState(newCampaignEntryId);
+  // Touchpoint 05 (Agent model picker): the Year-End upgrade bar.
+  const yearEndAgent = yearEndFields('ye_05', { account, campaign });
+  const markYearEndCheckoutReturn = useCheckoutReturnRefresh('creative_studio', 'header_pricing', { studioId: 'game', modality: 'all' }, { enabled: campaign && !isUltra });
+  const openYearEndPricing = (event: MouseEvent<HTMLAnchorElement>) => {
+    const clickedId = campaignEntryId;
+    const method = interactionMethod(event);
+    event.currentTarget.href = campaignPricingUrl(locale, 'openmotion_header_pricing', clickedId, { studioId: 'game', modality: 'all' });
+    markYearEndCheckoutReturn(clickedId);
+    routeUpgradeClick(event, 'openmotion_header_pricing', clickedId, {
+      context: { studioId: 'game', modality: 'all' },
+      report: destination => reportYearEndClick('creative_studio', 'model_picker', 'open_pricing', {
+        ...yearEndAgent, hook_id: 'header_pricing', entry_id: clickedId, destination, interaction_method: method, studio_id: 'game',
+      }),
+    });
+    onOpenChange(false);
+    window.setTimeout(() => setCampaignEntryId(newCampaignEntryId()), 0);
+  };
   const [activeTab, setActiveTab] = useState<string>(() => browsingEngine);
   const [search, setSearch] = useState('');
   const [favorites, setFavorites] = useState<FavoriteModelEntry[]>(() => readFavoriteModels());
@@ -201,6 +220,8 @@ export function AgentModelPicker({
       setActiveTab(selection.engine || browsingEngine);
       setSearch('');
     }
+    // The Year-End bar unmounts with the popover, so each opening is a new exposure: give the next one its own entry.
+    if (!open && wasOpenRef.current) setCampaignEntryId(newCampaignEntryId());
     wasOpenRef.current = open;
   }, [open, selection.engine, browsingEngine]);
 
@@ -843,22 +864,12 @@ export function AgentModelPicker({
             className="om-sa-model-yearend-bar"
             href={campaignPricingUrl(locale, 'openmotion_header_pricing', campaignEntryId, { studioId: 'game', modality: 'all' })}
             {...pricingLinkTargetProps()}
-            onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-              const clickedId = campaignEntryId;
-              event.currentTarget.href = campaignPricingUrl(locale, 'openmotion_header_pricing', clickedId, { studioId: 'game', modality: 'all' });
-              routeUpgradeClick(event, 'openmotion_header_pricing', clickedId, { context: { studioId: 'game', modality: 'all' } });
-              onOpenChange(false);
-              window.setTimeout(() => setCampaignEntryId(newCampaignEntryId()), 0);
-            }}
-            onAuxClick={(event: MouseEvent<HTMLAnchorElement>) => {
-              if (event.button !== 1) return;
-              const clickedId = campaignEntryId;
-              event.currentTarget.href = campaignPricingUrl(locale, 'openmotion_header_pricing', clickedId, { studioId: 'game', modality: 'all' });
-              routeUpgradeClick(event, 'openmotion_header_pricing', clickedId, { context: { studioId: 'game', modality: 'all' } });
-              onOpenChange(false);
-              window.setTimeout(() => setCampaignEntryId(newCampaignEntryId()), 0);
-            }}
+            onClick={openYearEndPricing}
+            onAuxClick={(event: MouseEvent<HTMLAnchorElement>) => { if (event.button === 1) openYearEndPricing(event); }}
           >
+            {/* Only while open: the closing popover keeps its content mounted while the entry already rotates. */}
+            {open && <YearEndExposure exposureKey={yearEndExposureKey(yearEndAgent, `agent_picker|${campaignEntryId}`)} report={() =>
+              reportYearEndView('creative_studio', 'model_picker', 'upgrade', { ...yearEndAgent, hook_id: 'header_pricing', entry_id: campaignEntryId, studio_id: 'game' })} />}
             <RemixIcon name="flashlight-fill" size={11} />
             <span className="om-sa-model-yearend-copy">{t('Year-End: 10 flagships up to 365d unlimited · Up to 60% off')}</span>
             <span className="om-sa-model-yearend-cta">{t('Upgrade')}</span>
