@@ -562,6 +562,22 @@ test('account media failures report the service reason without leaking private u
   assert.equal(new AccountRequestError('spawn failed').status, undefined);
 }));
 
+test('the connector version, dependency lock and all supported platform packages agree', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const { packages } = JSON.parse(await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.dependencies[connectorPackage], connectorVersion);
+  assert.equal(packages[''].dependencies[connectorPackage], connectorVersion);
+  const connector = packages['node_modules/' + connectorPackage];
+  assert.equal(connector.version, connectorVersion);
+  const platforms = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'];
+  const optional = Object.fromEntries(platforms.map(platform => [connectorPackage + '-' + platform, connectorVersion]));
+  assert.deepEqual(connector.optionalDependencies, optional);
+  for (const name of Object.keys(optional)) {
+    assert.equal(packages['node_modules/' + name]?.version, connectorVersion, name);
+    assert.match(packages['node_modules/' + name]?.integrity ?? '', /^sha512-/, name);
+  }
+});
+
 test('source installations use the connector locked with their dependencies instead of installing one at runtime', async t => {
   const packaged = createRequire(import.meta.url)('@powerformer/vela-cli').resolveVelaCliBin() as string | null;
   if (!packaged) return t.skip('The connector has no binary for this platform');
@@ -597,8 +613,8 @@ test('the connector installer finds npm beside Homebrew and other Node layouts, 
 });
 
 test('the manual connector command quotes the private directory for the shell, and its failure telemetry is valid', t => fixture(async store => {
-  assert.equal(manualInstallCommand("/Users/o'neil/$HOME/runtime", 'darwin'), `npm install --prefix '/Users/o'\\''neil/$HOME/runtime' --ignore-scripts @powerformer/vela-cli@0.1.13`);
-  assert.equal(manualInstallCommand('C:\\Users\\me\\runtime', 'win32'), 'npm install --prefix "C:\\Users\\me\\runtime" --ignore-scripts @powerformer/vela-cli@0.1.13');
+  assert.equal(manualInstallCommand("/Users/o'neil/$HOME/runtime", 'darwin'), `npm install --prefix '/Users/o'\\''neil/$HOME/runtime' --ignore-scripts @powerformer/vela-cli@0.1.14`);
+  assert.equal(manualInstallCommand('C:\\Users\\me\\runtime', 'win32'), 'npm install --prefix "C:\\Users\\me\\runtime" --ignore-scripts @powerformer/vela-cli@0.1.14');
   const records: SignInRecord[] = [];
   const account = new OpenDesignAccount(store.directory, { binary: path.join(store.directory, 'missing-connector'), log: () => {}, track: record => records.push(record) });
   t.after(() => account.close());
@@ -620,7 +636,7 @@ if (mode === 'offline') { console.error('npm error code ECONNREFUSED'); process.
 const pkg = path.join(prefix, 'node_modules/@powerformer/vela-cli'); mkdirSync(pkg, { recursive: true });
 writeFileSync(path.join(prefix, 'package.json'), '{}');
 writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@powerformer/vela-cli', main: 'index.js' }));
-writeFileSync(path.join(pkg, 'vela'), '#!/bin/sh\\necho ' + (mode === 'wrong' ? '0.0.9' : '0.1.13') + '\\n'); chmodSync(path.join(pkg, 'vela'), 0o755);
+writeFileSync(path.join(pkg, 'vela'), '#!/bin/sh\\necho ' + (mode === 'wrong' ? '0.0.9' : '0.1.14') + '\\n'); chmodSync(path.join(pkg, 'vela'), 0o755);
 writeFileSync(path.join(pkg, 'index.js'), 'exports.resolveVelaCliBin = () => __dirname + "/vela";');`);
     const install = async (name: string, mode: string, findNpm: () => Promise<string | undefined> = async () => npm) => {
       process.env.FAKE_NPM = mode;
@@ -658,7 +674,7 @@ if (envRegistry !== 'https://registry.npmmirror.com') {
 const pkg = path.join(prefix, 'node_modules/@powerformer/vela-cli'); mkdirSync(pkg, { recursive: true });
 writeFileSync(path.join(prefix, 'package.json'), '{}');
 writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@powerformer/vela-cli', main: 'index.js' }));
-writeFileSync(path.join(pkg, 'vela'), '#!/bin/sh\\necho 0.1.13\\n'); chmodSync(path.join(pkg, 'vela'), 0o755);
+writeFileSync(path.join(pkg, 'vela'), '#!/bin/sh\\necho 0.1.14\\n'); chmodSync(path.join(pkg, 'vela'), 0o755);
 writeFileSync(path.join(pkg, 'index.js'), 'exports.resolveVelaCliBin = () => __dirname + "/vela";');`);
 
     // Primary attempt fails with ETIMEDOUT; fallback automatically switches to registry.npmmirror.com and succeeds.
@@ -726,7 +742,7 @@ if (mode === 'locked-fallback') {
   const pkg = path.join(prefix, 'node_modules/@powerformer/vela-cli'); mkdirSync(pkg, { recursive: true });
   writeFileSync(path.join(prefix, 'package.json'), '{}');
   writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@powerformer/vela-cli', main: 'index.js' }));
-  writeFileSync(path.join(pkg, 'vela'), '#!/bin/sh\\necho 0.1.13\\n'); chmodSync(path.join(pkg, 'vela'), 0o755);
+  writeFileSync(path.join(pkg, 'vela'), '#!/bin/sh\\necho 0.1.14\\n'); chmodSync(path.join(pkg, 'vela'), 0o755);
   writeFileSync(path.join(pkg, 'index.js'), 'exports.resolveVelaCliBin = () => __dirname + "/vela";');
   process.exit(0);
 }
@@ -1452,7 +1468,7 @@ test('finished sign-in reports the confirmed account only on success, without cr
   assert.equal(cancelled.interruption, undefined);
   assert.equal(failure.interruption, undefined);
   const { attempt_id: _id, entry_id, entry_occurred_at, duration_ms, prepare_ms, link_ms, approved_ms, ...fixed } = success;
-  assert.deepEqual(fixed, { diagnostics_version: 1, outcome: 'success', connector_version: '0.1.13', resumed: false, last_stage: 'credential_persist_result', last_result: 'success',
+  assert.deepEqual(fixed, { diagnostics_version: 1, outcome: 'success', connector_version: '0.1.14', resumed: false, last_stage: 'credential_persist_result', last_result: 'success',
     source_product: currentProductId(), source_detail: `${currentProductId()}_editor_login`, amr_user_id: 'fixture-user-id',
     browser_opened: true, receipt: 'accepted', exit_code: 0 });
   assert.match(entry_id!, /^[0-9a-f-]{36}$/); assert.notEqual(entry_id, success.attempt_id);
