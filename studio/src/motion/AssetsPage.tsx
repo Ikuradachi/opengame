@@ -40,7 +40,7 @@ import { resolveAudioModelLabel, resolveSavedVoiceName } from './soundPresets';
 import { classifyAudioTrackTab } from './soundTabs';
 import { formatDuration } from '../components/sidebar/assetHelpers';
 import { attachableReferenceLimit, creationModels } from './creationModels';
-import { isFeatureScene, supportsScene } from './creativeStudios';
+import { isFeatureScene, supportsScene, usesCreateVideoLayout } from './creativeStudios';
 import { resolveStudioModelForHub, type MediaShowcaseHubId } from './mediaHubTargets';
 import type { ShowcaseCaseEntry } from './ModelShowcaseGallery';
 import type { StudioRouteTab } from './workspacePageRouting';
@@ -49,7 +49,7 @@ import { isOpenDesignProvider, modelFamilyLabel } from './imageMenuModels';
 import { AssetGalleryToolbar } from './AssetGalleryToolbar';
 import '../../../packages/design-system/studio/mcp.css';
 import '../../../packages/design-system/studio/media-detail.css';
-import imageStudioMaterial from '../../../packages/design-system/domains/image-studio.json';
+import mediaStudioMaterial from '../../../packages/design-system/domains/media-studio.json';
 import './assets.css';
 
 const LazyStudioCommunityShowcase = lazy(() =>
@@ -165,10 +165,13 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
   const audioStudio = studio?.openCreate ? studio : undefined;
   const isImageDockStudio = Boolean(studio && studio.destination.studio.id === 'design' && studio.destination.scene.modality === 'image');
   const isVideoStudio = Boolean(studio && studio.destination.studio.id === 'cinema' && studio.destination.scene.modality === 'video');
+  const videoPanels = Boolean(studio?.setSceneTabsHost && creating && !selected && !narrowWorkspace);
   const hasCommunity = isImageDockStudio || isVideoStudio;
   const hasGuide = Boolean(studio?.destination.landing || layout === 'workbench' || isImageDockStudio || draft.guideExample);
   const communityView = hasCommunity && studioTab === 'community';
   const pageRef = useRef<HTMLDivElement>(null);
+  const videoPickerAnchor = useRef<HTMLSpanElement>(null);
+  const pickerSession = useRef(0);
   useEffect(() => {
     const node = pageRef.current;
     if (!node) return;
@@ -821,6 +824,8 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
     }
   };
   const openReferencePicker = (targetRole?: AssetReferenceRole) => {
+    pickerSession.current++;
+    if (isVideoStudio) setMobileView('create');
     tracking.reportAssetsClick('asset_create', 'add_reference', { task_mode: mode });
     setPickerRole(targetRole);
     const isFrameSlot = targetRole === 'first_frame' || targetRole === 'last_frame';
@@ -1050,7 +1055,10 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
       document.querySelector<HTMLTextAreaElement>('.om-assets-page textarea')?.focus();
     });
   };
-  return <div ref={pageRef} className="om-assets-page" style={isImageDockStudio ? imageStudioMaterial.tokens as CSSProperties : undefined} data-scene-layout={layout} data-image-dock={isImageDockStudio && creating ? 'true' : undefined} data-dock-collapsed={canCollapseDock && dockCollapsed ? 'true' : undefined} data-video-studio={isVideoStudio ? 'true' : undefined} data-community={communityView ? 'true' : undefined} data-creating={creating} data-previewing={Boolean(selected)} data-mobile-view={mobileView}>
+  return <div ref={pageRef} className="om-assets-page" style={isImageDockStudio || isVideoStudio ? mediaStudioMaterial.tokens as CSSProperties : undefined} data-scene={studio?.destination.scene.id} data-scene-layout={layout} data-image-dock={isImageDockStudio && creating ? 'true' : undefined} data-dock-collapsed={canCollapseDock && dockCollapsed ? 'true' : undefined}
+    data-studio-tab={studio && (communityView ? 'community' : guide ? 'guide' : 'library')}
+    data-create-video-layout={(studio && usesCreateVideoLayout(studio.destination)) || undefined}
+    data-video-panels={videoPanels || undefined} data-video-studio={isVideoStudio ? 'true' : undefined} data-community={communityView ? 'true' : undefined} data-creating={creating} data-previewing={Boolean(selected)} data-mobile-view={mobileView}>
     {selected ? <AssetDetailWorkspace asset={selected} versionId={versionId} active={active} uploading={uploading} saving={updatingAssets.has(selected.id)} editor={creating ? composer : undefined} taskControls={mediaGenerations || soundWorkbench ? undefined : taskMenu}
       backLabel={soundWorkbench ? t('Audio') : backLabel}
       modelDisplayName={detailModelLabel}
@@ -1112,7 +1120,11 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
       <Button variant="plain" className="om-nav-item" aria-pressed={mobileView === 'create'} onClick={() => setMobileView('create')}>{t('AI Create')}</Button>
     </div></div>}
     <div className="om-assets-library">
-    {creating && studio && !isImageDockStudio && <ResizablePane className="om-creator-pane" storageKey="motion-studio-controls-width" initial={isVideoStudio ? 328 : 378} min={isVideoStudio ? 296 : 310} max={isVideoStudio ? 520 : 650} edge="right" label={t('Resize creator')}>{composer}</ResizablePane>}
+    {creating && studio && !isImageDockStudio && <ResizablePane className="om-creator-pane" storageKey="motion-studio-controls-width" initial={studio.setSceneTabsHost ? 312 : isVideoStudio ? 328 : 378} min={isVideoStudio ? 296 : 310} max={isVideoStudio ? 520 : 650} edge="right" label={t('Resize creator')}>
+      {isVideoStudio && <span ref={videoPickerAnchor} className="om-video-picker-anchor" aria-hidden="true" />}
+      {videoPanels && <div className="om-video-panel-modes" ref={studio.setSceneTabsHost} />}
+      {composer}
+    </ResizablePane>}
     <main ref={gallery} className="om-assets-main" onDragOver={e => { if (!mediaGenerations && e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={e => { if (!mediaGenerations && e.dataTransfer.files.length) { e.preventDefault(); void importFiles(Array.from(e.dataTransfer.files), false, 'library_drop'); } }}>
       {audioStudio?.openCreate ? <AudioStudioLanding destination={audioStudio.destination} active={active} onPrompt={audioStudio.openCreate} onCreate={() => audioStudio.openCreate?.()} /> : (() => {
       const studioHeadingTabs = studio && (hasGuide || hasCommunity) ? (
@@ -1122,10 +1134,10 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
           {hasCommunity && <Button variant="plain" className="om-nav-item" aria-pressed={communityView} onClick={() => selectStudioTab('community', communityHub)}>{t('Community', undefined, 'home nav')}</Button>}
         </div>
       ) : undefined;
-      const portalVideoTabs = Boolean(isVideoStudio && studio?.barTabsContainer && studioHeadingTabs && !selected);
+      const portalVideoTabs = Boolean(isVideoStudio && !videoPanels && studio?.barTabsContainer && studioHeadingTabs && !selected);
       return <>
       {portalVideoTabs && studio?.barTabsContainer ? createPortal(studioHeadingTabs, studio.barTabsContainer) : null}
-      {studio ? !portalVideoTabs && <header className="om-assets-heading">{studioHeadingTabs ?? <h2 className="om-subtitle">{t('Generations')}</h2>}{!mediaGenerations && <div className="om-asset-actions">{taskMenu}</div>}</header> : <header className="om-assets-heading"><div><h1 className="om-title">{t(kind === 'trash' ? 'Trash' : 'Workspace assets')}</h1><p className="om-muted">{t('One library for every creation.')}</p></div><div className="om-asset-actions">{taskMenu}<Button variant="ghost" className="om-button h-auto" disabled={uploading} onClick={() => { tracking.reportAssetsClick('assets_library', 'upload'); upload.current?.click(); }}><RemixIcon name="upload-2-line" size={16} />{t(uploading ? 'Uploading…' : 'Upload')}</Button><Button variant="ghost" className="om-button h-auto" data-primary onClick={create}><RemixIcon name="add-line" size={16} />{t('AI Create')}</Button></div></header>}
+      {studio ? !portalVideoTabs && <header className={videoPanels ? 'om-assets-heading om-studio-bar-views' : 'om-assets-heading'}>{studioHeadingTabs ?? <h2 className="om-subtitle">{t('Generations')}</h2>}{!mediaGenerations && <div className="om-asset-actions">{taskMenu}</div>}</header> : <header className="om-assets-heading"><div><h1 className="om-title">{t(kind === 'trash' ? 'Trash' : 'Workspace assets')}</h1><p className="om-muted">{t('One library for every creation.')}</p></div><div className="om-asset-actions">{taskMenu}<Button variant="ghost" className="om-button h-auto" disabled={uploading} onClick={() => { tracking.reportAssetsClick('assets_library', 'upload'); upload.current?.click(); }}><RemixIcon name="upload-2-line" size={16} />{t(uploading ? 'Uploading…' : 'Upload')}</Button><Button variant="ghost" className="om-button h-auto" data-primary onClick={create}><RemixIcon name="add-line" size={16} />{t('AI Create')}</Button></div></header>}
 
       {communityView && studio && (studio.destination.scene.modality === 'image' || studio.destination.scene.modality === 'video') ? (
         <Suspense fallback={<div className="om-studio-community-loading"><Skeleton className="om-featured-template-skeleton" /></div>}>
@@ -1199,6 +1211,8 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
       const isFrameSlot = pickerRole === 'first_frame' || pickerRole === 'last_frame';
       const multiPickReferences = Boolean(!isFrameSlot && pickerMulti && studioForm && mode === 'direct');
       return <AssetPicker
+        key={pickerRole}
+        sidebarAnchor={isVideoStudio ? videoPickerAnchor : undefined}
         dockAnchor={isImageDockStudio && creating ? dockCardRef : undefined}
         imageOnly={!soundWorkbench && (mode === 'direct' || Boolean(studioForm))}
         multiple={multiPickReferences}
@@ -1207,8 +1221,9 @@ export function AssetsPage({ active, hasProject = false, studio, routeId, routeV
         multiConfirmLabel={multiPickReferences ? 'Use selected ({count})' : undefined}
         uploading={uploadingReferences}
         onUploadFiles={studioForm && mode === 'direct' ? files => {
+          const session = pickerSession.current;
           void uploadReferenceFiles(files, 'library_button', pickerRole).then(() => {
-            if (mountedRef.current) setPicking(false);
+            if (mountedRef.current && pickerSession.current === session) setPicking(false);
           });
         } : undefined}
         revision={revision}
